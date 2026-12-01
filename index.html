@@ -961,6 +961,7 @@ body.dark.home-mode .card.glass input::placeholder { color: rgba(255,255,255,0.6
         <select id="classFilterAdmin" style="max-width:220px;">
           <option value="all">Semua Kelas</option>
         </select>
+        <input type="text" id="studentSearchAdmin" class="search-box" placeholder="🔍 Cari nama / kode / kelas..." style="max-width:320px; margin:0;">
       </div>
       <div class="table-wrapper">
         <div id="allStudentsList"></div>
@@ -1237,9 +1238,10 @@ body.dark.home-mode .card.glass input::placeholder { color: rgba(255,255,255,0.6
   function renderAchievementTable() {
     const search = document.getElementById('achievementSearch')?.value.toLowerCase() || '';
     const tbody = document.getElementById('achievementTableBody');
-    const filteredCodes = Object.keys(achievementDB).filter(code => 
-      achievementDB[code].name.toLowerCase().includes(search) || code.toLowerCase().includes(search)
-    );
+    const filteredCodes = Object.keys(achievementDB).filter(code => {
+      if (achievementDB[code].libraryOnly || String(code).toUpperCase().startsWith('P.')) return false;
+      return achievementDB[code].name.toLowerCase().includes(search) || code.toLowerCase().includes(search);
+    });
     tbody.innerHTML = filteredCodes.map(code => {
       const ach = achievementDB[code];
       return `<tr data-code="${code}">
@@ -1357,7 +1359,17 @@ body.dark.home-mode .card.glass input::placeholder { color: rgba(255,255,255,0.6
       else classFilterEl.value = 'all';
     }
     const activeClass = classFilterEl ? classFilterEl.value : 'all';
-    const filteredStudents = activeClass === 'all' ? students : students.filter(s => ((s.kelas || s.class || 'Tanpa Kelas').trim() || 'Tanpa Kelas') === activeClass);
+    const searchEl = document.getElementById('studentSearchAdmin');
+    const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+    let filteredStudents = activeClass === 'all' ? students : students.filter(s => ((s.kelas || s.class || 'Tanpa Kelas').trim() || 'Tanpa Kelas') === activeClass);
+    if (q) {
+      filteredStudents = filteredStudents.filter(s => {
+        const name = (s.name || '').toLowerCase();
+        const code = (s.code || '').toLowerCase();
+        const kelas = ((s.kelas || s.class || '') + '').toLowerCase();
+        return name.includes(q) || code.includes(q) || kelas.includes(q);
+      });
+    }
 
     const studentsHtml = filteredStudents.map(s=>{ 
       const total=pointsData.filter(p=>p.studentId===s.id && p.status==='approved' && !p.isBonus).reduce((a,b)=>a+b.value,0);
@@ -1533,7 +1545,7 @@ body.dark.home-mode .card.glass input::placeholder { color: rgba(255,255,255,0.6
     } 
   });
   
-  document.getElementById('pointForm')?.addEventListener('submit', async(e)=>{ e.preventDefault(); if(!currentStudent) return; const code=document.getElementById('achievementCode').value, grade=document.getElementById('gradeSelect').value; if(!code||!achievementDB[code]) alert('Pilih kode prestasi!'); else{ const value=achievementDB[code].points[grade]; const file=document.getElementById('proofImage').files[0]; let img=''; if(file) img=await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(file); }); pointsData.push({ id:Date.now()+'-'+Math.random(), studentId:currentStudent.id, achievementCode:code, title:achievementDB[code].name, grade, value, imageBase64:img, status:'pending', createdAt:new Date().toISOString() }); await saveToCloud(); alert('✅ Poin dikirim!'); document.getElementById('pointForm').reset(); document.getElementById('selectedAchievementDisplay').value=''; document.getElementById('autoPoints').value=''; document.getElementById('previewImg').innerHTML=''; renderAllStudent(); } });
+  document.getElementById('pointForm')?.addEventListener('submit', async(e)=>{ e.preventDefault(); if(!currentStudent) return; const code=document.getElementById('achievementCode').value, grade=document.getElementById('gradeSelect').value; if(!code||!achievementDB[code]) alert('Pilih kode prestasi!'); else if(achievementDB[code].libraryOnly || String(code).toUpperCase().startsWith('P.')) alert('Prestasi perpustakaan hanya bisa diberikan oleh admin.'); else{ const value=achievementDB[code].points[grade]; const file=document.getElementById('proofImage').files[0]; let img=''; if(file) img=await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(file); }); pointsData.push({ id:Date.now()+'-'+Math.random(), studentId:currentStudent.id, achievementCode:code, title:achievementDB[code].name, grade, value, imageBase64:img, status:'pending', createdAt:new Date().toISOString() }); await saveToCloud(); alert('✅ Poin dikirim!'); document.getElementById('pointForm').reset(); document.getElementById('selectedAchievementDisplay').value=''; document.getElementById('autoPoints').value=''; document.getElementById('previewImg').innerHTML=''; renderAllStudent(); } });
   
   document.getElementById('proofImage')?.addEventListener('change',function(){ if(this.files[0]){ const r=new FileReader(); r.onload=e=>document.getElementById('previewImg').innerHTML=`<img src="${e.target.result}" style="max-width:70px; border-radius:8px;">`; r.readAsDataURL(this.files[0]); } });
   document.getElementById('navOverview')?.addEventListener('click',()=>showPage('overviewPage'));
@@ -1544,6 +1556,7 @@ body.dark.home-mode .card.glass input::placeholder { color: rgba(255,255,255,0.6
   document.getElementById('historySearch')?.addEventListener('input',()=>renderAllStudent());
   document.getElementById('themeToggle')?.addEventListener('click',()=>document.body.classList.toggle('dark'));
   document.getElementById('classFilterAdmin')?.addEventListener('change',()=>{ if(isAdminMode) renderAdminDashboard(); });
+  document.getElementById('studentSearchAdmin')?.addEventListener('input',()=>{ if(isAdminMode) renderAdminDashboard(); });
   
   document.getElementById('cancelLibraryAwardBtn')?.addEventListener('click',()=>document.getElementById('libraryAwardModal').style.display='none');
   document.getElementById('saveLibraryAwardBtn')?.addEventListener('click', async () => {
